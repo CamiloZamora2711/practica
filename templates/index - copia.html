@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Impresiones</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- CABECERA -->
+        <header class="header">
+            <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo del Centro de Copiado" class="logo">
+            <h1>Centro de Copiado - Control de Impresiones</h1>
+        </header>
+
+        <!-- DASHBOARD / GRÁFICO -->
+        <section class="dashboard">
+            <div class="card">
+                <h2>Resumen de Impresiones</h2>
+                <div class="chart-container">
+                    <canvas id="chartImpresiones"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- FORMULARIO -->
+        <section class="formulario">
+            <div class="card">
+                <h2>Registrar Nueva Impresión</h2>
+                <form action="/guardar" method="post">
+                    <div class="form-group">
+                        <label for="usuario">Usuario:</label>
+                        <select id="usuario" name="usuario" required>
+                            {% for usuario in usuarios %}
+                                <option value="{{ usuario }}">{{ usuario }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="cantidad">Cantidad:</label>
+                        <input type="number" id="cantidad" name="cantidad" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="servicio">Servicio:</label>
+                        <select id="servicio" name="servicio" required>
+                            <option value="Fotocopia">Fotocopia</option>
+                            <option value="Impresión">Impresión</option>
+                            <option value="Escáner">Escáner</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="tipo_hoja">Tipo de Hoja:</label>
+                        <select id="tipo_hoja" name="tipo_hoja" required>
+                            <option value="Carta">Carta</option>
+                            <option value="Oficio">Oficio</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn-guardar">Guardar Registro</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- TABLA DE REGISTROS -->
+        <section class="registros">
+            <div class="card">
+                <h2>Registros Recientes</h2>
+
+                <!-- FILTROS -->
+                <div class="filters">
+                    <input type="text" id="searchUsuario" placeholder="Buscar usuario...">
+                    <input type="date" id="searchFecha">
+                    <select id="filterServicio">
+                        <option value="">Todos los servicios</option>
+                        <option value="Impresión">Impresión</option>
+                        <option value="Fotocopia">Fotocopia</option>
+                        <option value="Escáner">Escáner</option>
+                    </select>
+                </div>
+
+                <!-- TOTAL HOY -->
+                <p><strong>Total impresiones hoy:</strong> <span id="totalImpresiones">0</span></p>
+
+                <!-- TABLA -->
+                {% if registros %}
+                <table class="registros-table">
+                    <thead>
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Cantidad</th>
+                            <th>Servicio</th>
+                            <th>Tipo de Hoja</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaRegistros">
+                        {% for registro in registros %}
+                        <tr>
+                            <td>{{ registro.Usuario }}</td>
+                            <td>{{ registro.Cantidad }}</td>
+                            <td>{{ registro.Servicio }}</td>
+                            <td>{{ registro['Tipo de Hoja'] }}</td>
+                            <td>{{ registro.Fecha }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p>No hay registros disponibles.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <!-- SCRIPT -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            let total = 0;
+            let registros = document.querySelectorAll("#tablaRegistros tr");
+            let chartData = {};
+
+            registros.forEach(row => {
+                let fecha = row.cells[4].textContent.trim();
+                let cantidad = parseInt(row.cells[1].textContent) || 0;
+                let servicio = row.cells[2].textContent.trim();
+
+                if (!chartData[fecha]) {
+                    chartData[fecha] = { "Impresión": 0, "Fotocopia": 0, "Escáner": 0 };
+                }
+
+                chartData[fecha][servicio] += cantidad;
+
+                const hoy = new Date().toISOString().slice(0, 10);
+                if (fecha === hoy) {
+                    total += cantidad;
+                }
+            });
+
+            document.getElementById("totalImpresiones").textContent = total;
+
+            let fechas = Object.keys(chartData).sort((a, b) => {
+                let [diaA, mesA, anioA] = a.split('/').map(Number);
+                let [diaB, mesB, anioB] = b.split('/').map(Number);
+
+                 let fechaA = new Date(anioA, mesA - 1, diaA);
+                let fechaB = new Date(anioB, mesB - 1, diaB);
+
+                return fechaA - fechaB;
+             });
+            let datosImpresion = fechas.map(f => chartData[f]["Impresión"]);
+            let datosFotocopia = fechas.map(f => chartData[f]["Fotocopia"]);
+            let datosEscaner = fechas.map(f => chartData[f]["Escáner"]);
+
+            let ctx = document.getElementById("chartImpresiones").getContext("2d");
+
+            if (fechas.length > 0) {
+                new Chart(ctx, {
+                    type: "bar",
+                    data: {
+                        labels: fechas,
+                        datasets: [
+                            {
+                                label: "Impresión",
+                                data: datosImpresion,
+                                backgroundColor: "#4CAF50"
+                            },
+                            {
+                                label: "Fotocopia",
+                                data: datosFotocopia,
+                                backgroundColor: "#2196F3"
+                            },
+                            {
+                                label: "Escáner",
+                                data: datosEscaner,
+                                backgroundColor: "#FF9800"
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { stacked: true },
+                            y: { beginAtZero: true, stacked: true }
+                        }
+                    }
+                });
+            } else {
+                document.getElementById("chartImpresiones").style.display = "none";
+            }
+
+            // Filtros dinámicos
+            document.getElementById("searchUsuario").addEventListener("input", function() {
+                let filtro = this.value.toLowerCase();
+                registros.forEach(row => {
+                    row.style.display = row.cells[0].textContent.toLowerCase().includes(filtro) ? "" : "none";
+                });
+            });
+
+            document.getElementById("searchFecha").addEventListener("change", function() {
+                let filtro = this.value;
+                registros.forEach(row => {
+                    row.style.display = row.cells[4].textContent === filtro ? "" : "none";
+                });
+            });
+
+            document.getElementById("filterServicio").addEventListener("change", function() {
+                let filtro = this.value;
+                registros.forEach(row => {
+                    row.style.display = filtro === "" || row.cells[2].textContent.trim() === filtro ? "" : "none";
+                });
+            });
+        });
+    </script>
+</body>
+</html>

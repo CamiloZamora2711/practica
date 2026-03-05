@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Impresiones</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@300;400;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <!-- CONTENIDO PRINCIPAL -->
+    <div class="main-content">
+        <header class="header">
+            <h1>Panel de Control de Impresiones</h1>
+        </header>
+
+        <!-- NAVBAR / FORMULARIO DE REGISTRO -->
+        <nav class="navbar-top">
+            <!-- Fila superior: título + botón admin -->
+            <div class="navbar-row-title">
+                <div class="navbar-brand">
+                    <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo" class="logo-nav">
+                    <span>Registrar Operación</span>
+                </div>
+                <a href="{{ url_for('admin_usuarios') }}" class="btn-admin-nav">⚙ Administrador</a>
+            </div>
+            <!-- Fila inferior: formulario -->
+            <form action="/guardar" method="post" class="navbar-form">
+                <div class="nav-field">
+                    <label for="buscarUsuario">Usuario</label>
+                    <input type="text" id="buscarUsuario" placeholder="Buscar..." autocomplete="off"
+                        oninput="filtrarUsuarios(this.value)">
+                    <select id="usuario" name="usuario" required size="1">
+                        {% for user in usuarios %}
+                        <option value="{{ user }}">{{ user }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="nav-field">
+                    <label for="cantidad">Cantidad</label>
+                    <input type="number" id="cantidad" name="cantidad" min="1" required placeholder="1">
+                </div>
+                <div class="nav-field">
+                    <label for="servicio">Servicio</label>
+                    <select id="servicio" name="servicio" required>
+                        <option value="Impresión">Impresión</option>
+                        <option value="Fotocopia">Fotocopia</option>
+                        <option value="Escáner">Escáner</option>
+                        <option value="Resmas">Resmas</option>
+                    </select>
+                </div>
+                <div class="nav-field">
+                    <label for="tipo_hoja">Tipo de Hoja</label>
+                    <select id="tipo_hoja" name="tipo_hoja" required>
+                        <option value="Oficio">Oficio</option>
+                        <option value="Carta">Carta</option>
+                        <option value="A4">A4</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn-guardar">✔ Guardar</button>
+            </form>
+        </nav>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages-container">
+            {% for category, message in messages %}
+            <div class="flash-message flash-message-{{ category }}">
+                {{ message }}
+                <span class="close-flash-message">&times;</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <div class="dashboard">
+            <div class="card">
+                <h2>Estadísticas del Período Filtrado</h2>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <h3>Total Operaciones</h3>
+                        <p>{{ total_filtrado }}</p>
+                    </div>
+                    <div class="stat-item">
+                        <h3>Servicio Más Usado</h3>
+                        <p>{{ servicio_mas_usado }}</p>
+                    </div>
+                    <div class="stat-item">
+                        <h3>Impresión</h3>
+                        <p>{{ cantidades_por_servicio.get('Impresión', 0) }}</p>
+                    </div>
+                    <div class="stat-item">
+                        <h3>Fotocopia</h3>
+                        <p>{{ cantidades_por_servicio.get('Fotocopia', 0) }}</p>
+                    </div>
+                    <div class="stat-item">
+                        <h3>Escáner</h3>
+                        <p>{{ cantidades_por_servicio.get('Escáner', 0) }}</p>
+                    </div>
+                    <div class="stat-item">
+                        <h3>Resmas</h3>
+                        <p>{{ cantidades_por_servicio.get('Resmas', 0) }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard">
+            <div class="card">
+                <h2>Rendimiento Diario</h2>
+                <p>Total impresiones hoy: <strong id="totalImpresiones">{{ total_impresiones_hoy }}</strong></p>
+                <div class="chart-container">
+                    <canvas id="chartImpresiones"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="registros">
+            <div class="card">
+                <h2>Registros Recientes</h2>
+                <div class="filters">
+                    <input type="text" id="searchUsuario" placeholder="Buscar por usuario..."
+                        value="{{ filtro_usuario }}">
+                    <div class="filter-field">
+                        <label for="searchFechaInicio">Fecha inicio</label>
+                        <input type="date" id="searchFechaInicio" value="{{ filtro_fecha_inicio }}">
+                    </div>
+                    <div class="filter-field">
+                        <label for="searchFechaFin">Fecha fin</label>
+                        <input type="date" id="searchFechaFin" value="{{ filtro_fecha_fin }}">
+                    </div>
+                    <select id="filterServicio">
+                        <option value="" {% if filtro_servicio=='' %}selected{% endif %}>Todos los servicios</option>
+                        <option value="Impresión" {% if filtro_servicio=='Impresión' %}selected{% endif %}>Impresión
+                        </option>
+                        <option value="Fotocopia" {% if filtro_servicio=='Fotocopia' %}selected{% endif %}>Fotocopia
+                        </option>
+                        <option value="Escáner" {% if filtro_servicio=='Escáner' %}selected{% endif %}>Escáner</option>
+                        <option value="Resmas" {% if filtro_servicio=='Resmas' %}selected{% endif %}>Resmas</option>
+                    </select>
+                    <button id="exportarBtn" class="btn-exportar">Exportar Datos</button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="registros-table" id="tablaRegistros">
+                        <thead>
+                            <tr>
+                                <th>Usuario</th>
+                                <th>Cantidad</th>
+                                <th>Servicio</th>
+                                <th>Tipo de Hoja</th>
+                                <th>Fecha</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for registro in registros %}
+                            <tr>
+                                <td>{{ registro.Usuario }}</td>
+                                <td>{{ registro.Cantidad }}</td>
+                                <td>{{ registro.Servicio }}</td>
+                                <td>{{ registro['Tipo de Hoja'] }}</td>
+                                <td>{{ registro.Fecha }}</td>
+                                <td style="display:flex; gap:6px; align-items:center;">
+                                    <button type="button" class="btn-editar-reg" data-id="{{ registro.id }}"
+                                        data-cantidad="{{ registro.Cantidad }}">✏ Editar</button>
+                                    <form action="{{ url_for('eliminar_registro', registro_id=registro.id) }}"
+                                        method="post"
+                                        onsubmit="return confirm('¿Eliminar este registro? Esta acción es irreversible.');">
+                                        <button type="submit" class="btn-eliminar">✕ Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modal de edición de cantidad -->
+    <div id="modalEditar"
+        style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center;">
+        <div
+            style="background:white; border-radius:14px; padding:32px 28px; max-width:380px; width:90%; box-shadow:0 8px 32px rgba(0,0,0,0.18);">
+            <h3 style="margin:0 0 6px; font-size:1.1rem; color:#1e293b;">✏ Editar Cantidad</h3>
+            <p style="margin:0 0 20px; font-size:0.88rem; color:#64748b;">Registro ID: <strong
+                    id="modalRegistroId">—</strong></p>
+            <form id="formEditar" method="post">
+                <label style="display:block; font-size:0.9rem; font-weight:600; color:#334155; margin-bottom:6px;">Nueva
+                    cantidad:</label>
+                <input type="number" name="cantidad" id="modalCantidad" min="1" required
+                    style="width:100%; padding:10px 14px; border:1.5px solid #3b82f6; border-radius:8px;
+                           font-size:1rem; font-family:inherit; outline:none; box-sizing:border-box; margin-bottom:18px;">
+                <div style="display:flex; gap:10px;">
+                    <button type="submit" style="flex:1; padding:10px; background:#22c55e; color:white; border:none; border-radius:8px;
+                               font-weight:700; font-size:0.95rem; cursor:pointer; font-family:inherit;">✓
+                        Guardar</button>
+                    <button type="button" onclick="cerrarModalEditar()" style="flex:1; padding:10px; background:#e2e8f0; color:#475569; border:none; border-radius:8px;
+                               font-weight:600; font-size:0.95rem; cursor:pointer; font-family:inherit;">✕
+                        Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <style>
+        .btn-editar-reg {
+            padding: 5px 13px;
+            background: #f59e0b;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background 0.2s;
+        }
+
+        .btn-editar-reg:hover {
+            background: #d97706;
+        }
+
+        /* Buscador de usuario en navbar */
+        #buscarUsuario {
+            padding: 7px 10px;
+            border: none;
+            border-radius: 6px;
+            background-color: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            font-size: 0.88rem;
+            font-family: inherit;
+            outline: none;
+            min-width: 110px;
+            width: 100%;
+        }
+
+        #buscarUsuario::placeholder {
+            color: #94a3b8;
+        }
+
+        #buscarUsuario:focus {
+            background-color: rgba(255, 255, 255, 0.22);
+        }
+    </style>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            // Obtener los elementos de filtro
+            const searchUsuarioInput = document.getElementById("searchUsuario");
+            const searchFechaInicioInput = document.getElementById("searchFechaInicio");
+            const searchFechaFinInput = document.getElementById("searchFechaFin");
+            const filterServicioSelect = document.getElementById("filterServicio");
+            const exportarBtn = document.getElementById("exportarBtn");
+
+            // Función para aplicar filtros y recargar la página con los parámetros en la URL
+            function applyFilters() {
+                const usuario = searchUsuarioInput.value;
+                const fechaInicio = searchFechaInicioInput.value;
+                const fechaFin = searchFechaFinInput.value;
+                const servicio = filterServicioSelect.value;
+
+                // Construir la URL con los parámetros de la query
+                const params = new URLSearchParams();
+                if (usuario) params.append('searchUsuario', usuario);
+                if (fechaInicio) params.append('searchFechaInicio', fechaInicio);
+                if (fechaFin) params.append('searchFechaFin', fechaFin);
+                if (servicio) params.append('filterServicio', servicio);
+
+                window.location.search = params.toString(); // Recarga la página con los nuevos filtros
+            }
+
+            // Añadir event listeners a los filtros
+            searchUsuarioInput.addEventListener("input", applyFilters);
+            searchFechaInicioInput.addEventListener("change", applyFilters);
+            searchFechaFinInput.addEventListener("change", applyFilters);
+            filterServicioSelect.addEventListener("change", applyFilters);
+
+            // Exportar datos
+            exportarBtn.addEventListener("click", function () {
+                const usuario = searchUsuarioInput.value;
+                const fechaInicio = searchFechaInicioInput.value;
+                const fechaFin = searchFechaFinInput.value;
+                const servicio = filterServicioSelect.value;
+
+                const params = new URLSearchParams();
+                if (usuario) params.append('searchUsuario', usuario);
+                if (fechaInicio) params.append('searchFechaInicio', fechaInicio);
+                if (fechaFin) params.append('searchFechaFin', fechaFin);
+                if (servicio) params.append('filterServicio', servicio);
+
+                window.open('/exportar_datos?' + params.toString(), '_blank');
+            });
+
+            // Para cerrar mensajes flash
+            document.querySelectorAll('.close-flash-message').forEach(button => {
+                button.addEventListener('click', function () {
+                    this.closest('.flash-message').remove();
+                });
+            });
+
+            // --- Configuración del Gráfico ---
+            let fechas = JSON.parse('{{ fechas_grafico|tojson|safe }}');
+            let datosImpresion = JSON.parse('{{ datos_impresion|tojson|safe }}');
+            let datosFotocopia = JSON.parse('{{ datos_fotocopia|tojson|safe }}');
+            let datosEscaner = JSON.parse('{{ datos_escaner|tojson|safe }}');
+            let datosResmas = JSON.parse('{{ datos_resmas|tojson|safe }}');
+
+            let ctx = document.getElementById("chartImpresiones").getContext("2d");
+
+            if (fechas.length > 0) {
+                new Chart(ctx, {
+                    type: "line",
+                    data: {
+                        labels: fechas,
+                        datasets: [
+                            {
+                                label: "Impresión",
+                                data: datosImpresion,
+                                borderColor: "#4CAF50",
+                                backgroundColor: "rgba(76,175,80,0.1)",
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4
+                            },
+                            {
+                                label: "Fotocopia",
+                                data: datosFotocopia,
+                                borderColor: "#2196F3",
+                                backgroundColor: "rgba(33,150,243,0.1)",
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4
+                            },
+                            {
+                                label: "Escáner",
+                                data: datosEscaner,
+                                borderColor: "#FF9800",
+                                backgroundColor: "rgba(255,152,0,0.08)",
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4
+                            },
+                            {
+                                label: "Resmas",
+                                data: datosResmas,
+                                borderColor: "#9C27B0",
+                                backgroundColor: "rgba(156,39,176,0.1)",
+                                tension: 0.3,
+                                fill: true,
+                                pointRadius: 4
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { stacked: false },
+                            y: { beginAtZero: true, stacked: false }
+                        },
+                        plugins: {
+                            tooltip: {
+                                mode: 'index',
+                                intersect: false
+                            },
+                            title: {
+                                display: true,
+                                text: 'Historial de Operaciones por Fecha y Servicio'
+                            }
+                        }
+                    }
+                });
+            } else {
+                document.getElementById("chartImpresiones").style.display = "none";
+                const chartContainer = document.querySelector('.chart-container');
+                if (chartContainer) {
+                    chartContainer.innerHTML = '<p style="text-align: center; color: #555;">No hay datos para mostrar en el gráfico con los filtros actuales.</p>';
+                    chartContainer.style.height = 'auto';
+                    chartContainer.style.padding = '30px';
+                }
+            }
+        });
+
+        // --- Filtrar usuarios en navbar ---
+        function filtrarUsuarios(texto) {
+            const select = document.getElementById('usuario');
+            const opciones = select.querySelectorAll('option');
+            const filtro = texto.toLowerCase().trim();
+            let primeraVisible = null;
+            opciones.forEach(op => {
+                const coincide = op.textContent.toLowerCase().includes(filtro);
+                op.style.display = coincide ? '' : 'none';
+                if (coincide && !primeraVisible) primeraVisible = op;
+            });
+            // Seleccionar automáticamente la primera opción visible
+            if (primeraVisible) primeraVisible.selected = true;
+        }
+
+        // --- Modal editar cantidad (event delegation, sin Jinja2 en JS) ---
+        document.getElementById('tablaRegistros').addEventListener('click', function (e) {
+            const btn = e.target.closest('.btn-editar-reg');
+            if (!btn) return;
+            const id = btn.dataset.id;
+            const cantidad = btn.dataset.cantidad;
+            document.getElementById('modalRegistroId').textContent = id;
+            document.getElementById('modalCantidad').value = cantidad;
+            document.getElementById('formEditar').action = '/editar/' + id;
+            document.getElementById('modalEditar').style.display = 'flex';
+            setTimeout(() => document.getElementById('modalCantidad').focus(), 100);
+        });
+
+        function cerrarModalEditar() {
+            document.getElementById('modalEditar').style.display = 'none';
+        }
+
+        // Cerrar modal al hacer click fuera
+        document.getElementById('modalEditar').addEventListener('click', function (e) {
+            if (e.target === this) cerrarModalEditar();
+        });
+    </script>
+</body>
+
+</html>
