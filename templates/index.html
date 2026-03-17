@@ -9,6 +9,7 @@
         rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
 
 <body>
@@ -425,6 +426,62 @@
         // Cerrar modal al hacer click fuera
         document.getElementById('modalEditar').addEventListener('click', function (e) {
             if (e.target === this) cerrarModalEditar();
+        });
+
+        // --- Alerta de Límite de Impresiones ---
+        async function checkUserLimit(username) {
+            if (!username) return;
+            try {
+                const response = await fetch(`/api/usuario_total/${encodeURIComponent(username)}`);
+                const data = await response.json();
+                if (data.total > 10000) {
+                    Swal.fire({
+                        title: '⚠️ Límite Excedido',
+                        html: `El usuario <b>${username}</b> ya tiene <b>${data.total.toLocaleString()}</b> impresiones acumuladas.`,
+                        icon: 'warning',
+                        confirmButtonText: 'Entendido',
+                        confirmButtonColor: '#f59e0b'
+                    });
+                }
+            } catch (error) {
+                console.error('Error al consultar total de usuario:', error);
+            }
+        }
+
+        // Detectar cambio de usuario (por el buscador o selección directa)
+        document.getElementById('usuario').addEventListener('change', function () {
+            checkUserLimit(this.value);
+        });
+
+        // También verificar al cargar si hay un usuario seleccionado
+        window.addEventListener('load', () => {
+            const usuarioSelect = document.getElementById('usuario');
+            if (usuarioSelect.value) {
+                // checkUserLimit(usuarioSelect.value); // Opcional: verificar al inicio
+            }
+
+            // Reemplazar alerts nativos por SweetAlert para mensajes flash de advertencia
+            {% with messages = get_flashed_messages(with_categories = true) %}
+            {% if messages %}
+            {% for category, message in messages %}
+            {% if category == 'warning' %}
+            Swal.fire({
+                title: '¡Atención!',
+                text: '{{ message }}',
+                icon: 'warning',
+                confirmButtonColor: '#f59e0b'
+            });
+            {% elif category == 'error' %}
+            Swal.fire({
+                title: 'Error',
+                text: '{{ message }}',
+                icon: 'error',
+                confirmButtonColor: '#ef4444'
+            });
+            {% endif %}
+            {% endfor %}
+            {% endif %}
+            {% endwith %}
         });
     </script>
 </body>

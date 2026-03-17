@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, send_file, session
+from flask import Flask, render_template, request, redirect, url_for, flash, send_file, session, jsonify
 from functools import wraps
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func
@@ -295,6 +295,11 @@ def index():
         servicio_mas_usado=servicio_mas_usado
     )
 
+@app.route('/api/usuario_total/<nombre>')
+def get_usuario_total(nombre):
+    total = db.session.query(func.sum(RegistroImpresion.cantidad)).filter(RegistroImpresion.usuario == nombre).scalar() or 0
+    return jsonify({'total': total})
+
 @app.route('/guardar', methods=['POST'])
 def guardar():
     usuario = request.form['usuario']
@@ -305,6 +310,10 @@ def guardar():
     fecha = datetime.now().strftime('%d-%m-%y')
 
     try:
+        # Calcular total previo para la alerta en el backend si fuera necesario
+        total_previo = db.session.query(func.sum(RegistroImpresion.cantidad)).filter(RegistroImpresion.usuario == usuario).scalar() or 0
+        nuevo_total = total_previo + cantidad
+
         nuevo_registro = RegistroImpresion(
             usuario=usuario,
             cantidad=cantidad,
@@ -314,7 +323,12 @@ def guardar():
         )
         db.session.add(nuevo_registro)
         db.session.commit()
-        flash('Registro guardado exitosamente!', 'success')
+        
+        if nuevo_total > 10000:
+            flash(f'¡ATENCIÓN! {usuario} ha superado las 10,000 impresiones (Total: {nuevo_total}).', 'warning')
+        else:
+            flash('Registro guardado exitosamente!', 'success')
+            
     except Exception as e:
         db.session.rollback()
         flash(f'Error al guardar el registro: {e}', 'error')
