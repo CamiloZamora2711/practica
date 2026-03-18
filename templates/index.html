@@ -65,19 +65,12 @@
                 <button type="submit" class="btn-guardar">✔ Guardar</button>
             </form>
         </nav>
+ 
+        <!-- Datos para las alertas (se leen desde JS) -->
+        <script id="flash-messages-data" type="application/json">
+            {{ get_flashed_messages(with_categories=true)|tojson|safe }}
+        </script>
 
-        {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <div class="flash-messages-container">
-            {% for category, message in messages %}
-            <div class="flash-message flash-message-{{ category }}">
-                {{ message }}
-                <span class="close-flash-message">&times;</span>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
-        {% endwith %}
 
         <div class="dashboard">
             <div class="card">
@@ -125,25 +118,6 @@
             <div class="card">
                 <h2>Registros Recientes</h2>
                 <div class="filters">
-                    <input type="text" id="searchUsuario" placeholder="Buscar por usuario..."
-                        value="{{ filtro_usuario }}">
-                    <div class="filter-field">
-                        <label for="searchFechaInicio">Fecha inicio</label>
-                        <input type="date" id="searchFechaInicio" value="{{ filtro_fecha_inicio }}">
-                    </div>
-                    <div class="filter-field">
-                        <label for="searchFechaFin">Fecha fin</label>
-                        <input type="date" id="searchFechaFin" value="{{ filtro_fecha_fin }}">
-                    </div>
-                    <select id="filterServicio">
-                        <option value="" {% if filtro_servicio=='' %}selected{% endif %}>Todos los servicios</option>
-                        <option value="Impresión" {% if filtro_servicio=='Impresión' %}selected{% endif %}>Impresión
-                        </option>
-                        <option value="Fotocopia" {% if filtro_servicio=='Fotocopia' %}selected{% endif %}>Fotocopia
-                        </option>
-                        <option value="Escáner" {% if filtro_servicio=='Escáner' %}selected{% endif %}>Escáner</option>
-                        <option value="Resmas" {% if filtro_servicio=='Resmas' %}selected{% endif %}>Resmas</option>
-                    </select>
                     <button id="exportarBtn" class="btn-exportar">Exportar Datos</button>
                 </div>
 
@@ -255,50 +229,12 @@
 
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            // Obtener los elementos de filtro
-            const searchUsuarioInput = document.getElementById("searchUsuario");
-            const searchFechaInicioInput = document.getElementById("searchFechaInicio");
-            const searchFechaFinInput = document.getElementById("searchFechaFin");
-            const filterServicioSelect = document.getElementById("filterServicio");
+            // Obtener el botón de exportar
             const exportarBtn = document.getElementById("exportarBtn");
 
-            // Función para aplicar filtros y recargar la página con los parámetros en la URL
-            function applyFilters() {
-                const usuario = searchUsuarioInput.value;
-                const fechaInicio = searchFechaInicioInput.value;
-                const fechaFin = searchFechaFinInput.value;
-                const servicio = filterServicioSelect.value;
-
-                // Construir la URL con los parámetros de la query
-                const params = new URLSearchParams();
-                if (usuario) params.append('searchUsuario', usuario);
-                if (fechaInicio) params.append('searchFechaInicio', fechaInicio);
-                if (fechaFin) params.append('searchFechaFin', fechaFin);
-                if (servicio) params.append('filterServicio', servicio);
-
-                window.location.search = params.toString(); // Recarga la página con los nuevos filtros
-            }
-
-            // Añadir event listeners a los filtros
-            searchUsuarioInput.addEventListener("input", applyFilters);
-            searchFechaInicioInput.addEventListener("change", applyFilters);
-            searchFechaFinInput.addEventListener("change", applyFilters);
-            filterServicioSelect.addEventListener("change", applyFilters);
-
-            // Exportar datos
+            // Exportar datos (sin filtros)
             exportarBtn.addEventListener("click", function () {
-                const usuario = searchUsuarioInput.value;
-                const fechaInicio = searchFechaInicioInput.value;
-                const fechaFin = searchFechaFinInput.value;
-                const servicio = filterServicioSelect.value;
-
-                const params = new URLSearchParams();
-                if (usuario) params.append('searchUsuario', usuario);
-                if (fechaInicio) params.append('searchFechaInicio', fechaInicio);
-                if (fechaFin) params.append('searchFechaFin', fechaFin);
-                if (servicio) params.append('filterServicio', servicio);
-
-                window.open('/exportar_datos?' + params.toString(), '_blank');
+                window.open('/exportar_datos', '_blank');
             });
 
             // Para cerrar mensajes flash
@@ -460,28 +396,25 @@
                 // checkUserLimit(usuarioSelect.value); // Opcional: verificar al inicio
             }
 
-            // Reemplazar alerts nativos por SweetAlert para mensajes flash de advertencia
-            {% with messages = get_flashed_messages(with_categories = true) %}
-            {% if messages %}
-            {% for category, message in messages %}
-            {% if category == 'warning' %}
-            Swal.fire({
-                title: '¡Atención!',
-                text: '{{ message }}',
-                icon: 'warning',
-                confirmButtonColor: '#f59e0b'
-            });
-            {% elif category == 'error' %}
-            Swal.fire({
-                title: 'Error',
-                text: '{{ message }}',
-                icon: 'error',
-                confirmButtonColor: '#ef4444'
-            });
-            {% endif %}
-            {% endfor %}
-            {% endif %}
-            {% endwith %}
+            // Reemplazar alerts nativos por SweetAlert para mensajes flash
+            const flashDataElem = document.getElementById('flash-messages-data');
+            if (flashDataElem) {
+                const messages = JSON.parse(flashDataElem.textContent);
+                messages.forEach(([category, message]) => {
+                    let title = 'Información';
+                    let btnColor = '#3b82f6';
+                    if (category === 'success') title = '¡Éxito!';
+                    else if (category === 'warning') { title = '¡Atención!'; btnColor = '#f59e0b'; }
+                    else if (category === 'error') { title = 'Error'; btnColor = '#ef4444'; }
+
+                    Swal.fire({
+                        title: title,
+                        text: message,
+                        icon: category,
+                        confirmButtonColor: btnColor
+                    });
+                });
+            }
         });
     </script>
 </body>

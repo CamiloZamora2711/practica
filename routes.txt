@@ -1,0 +1,14 @@
+Listing ALL routes:
+static               {'HEAD', 'GET', 'OPTIONS'} /static/<path:filename>
+index                {'HEAD', 'GET', 'OPTIONS'} /
+get_usuario_total    {'HEAD', 'GET', 'OPTIONS'} /api/usuario_total/<nombre>
+guardar              {'OPTIONS', 'POST'} /guardar
+exportar_datos       {'HEAD', 'GET', 'OPTIONS'} /exportar_datos
+editar_registro      {'OPTIONS', 'POST'} /editar/<int:registro_id>
+eliminar_registro    {'OPTIONS', 'POST'} /eliminar/<int:registro_id>
+admin_login          {'HEAD', 'GET', 'OPTIONS', 'POST'} /admin/login
+admin_logout         {'HEAD', 'GET', 'OPTIONS'} /admin/logout
+admin_usuarios       {'HEAD', 'GET', 'OPTIONS'} /admin/usuarios
+agregar_usuario      {'OPTIONS', 'POST'} /admin/usuarios/agregar
+editar_usuario       {'OPTIONS', 'POST'} /admin/usuarios/editar/<int:usuario_id>
+eliminar_usuario     {'OPTIONS', 'POST'} /admin/usuarios/eliminar/<int:usuario_id>

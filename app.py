@@ -171,107 +171,60 @@ def migrar_excel_a_db():
 
 @app.route('/')
 def index():
-    # Obtener parámetros de filtro de la URL
-    filtro_usuario = request.args.get('searchUsuario', '')
-    filtro_fecha_inicio_str = request.args.get('searchFechaInicio', '')
-    filtro_fecha_fin_str = request.args.get('searchFechaFin', '')
-    filtro_servicio = request.args.get('filterServicio', '')
-
-    # Construir la consulta base
-    query = RegistroImpresion.query
-
-    # Aplicar filtros de usuario y servicio directamente en la DB
-    if filtro_usuario:
-        query = query.filter(RegistroImpresion.usuario.ilike(f'%{filtro_usuario}%'))
-    if filtro_servicio:
-        query = query.filter_by(servicio=filtro_servicio)
-
-    # Obtener todos los registros que coinciden con los filtros de usuario y servicio
-    # Esto traerá *todos* los registros que cumplan esos criterios para luego filtrar por fecha en Pandas
-    registros_filtrados_db = query.order_by(RegistroImpresion.id.desc()).all()
-
-    # Convertir a DataFrame para facilitar el filtrado por rango de fechas y preparación de gráficos/KPIs
-    df_filtrado = pd.DataFrame([{
-        'id': r.id, # Incluir el ID para la acción de eliminar
+    # Obtener los 10 registros más recientes
+    registros_db = RegistroImpresion.query.order_by(RegistroImpresion.id.desc()).limit(10).all()
+    
+    registros_tabla = [{
+        'id': r.id,
         'Usuario': r.usuario,
         'Cantidad': r.cantidad,
         'Servicio': r.servicio,
         'Tipo de Hoja': r.tipo_hoja,
-        'Fecha_str': r.fecha, # La fecha original en string 'DD-MM-YY'
-        'Fecha_dt': datetime.strptime(r.fecha, '%d-%m-%y') # Convertir a datetime para poder comparar y ordenar
-    } for r in registros_filtrados_db])
+        'Fecha': r.fecha
+    } for r in registros_db]
 
-    # Aplicar filtro de rango de fechas en el DataFrame de Pandas
-    fecha_inicio_dt = None
-    if filtro_fecha_inicio_str:
-        try:
-            fecha_inicio_dt = datetime.strptime(filtro_fecha_inicio_str, '%Y-%m-%d')
-        except ValueError:
-            print(f"Advertencia: Fecha de inicio inválida: {filtro_fecha_inicio_str}")
-            fecha_inicio_dt = None
-
-    fecha_fin_dt = None
-    if filtro_fecha_fin_str:
-        try:
-            fecha_fin_dt = datetime.strptime(filtro_fecha_fin_str, '%Y-%m-%d')
-        except ValueError:
-            print(f"Advertencia: Fecha de fin inválida: {filtro_fecha_fin_str}")
-            fecha_fin_dt = None
-
-    if fecha_inicio_dt:
-        df_filtrado = df_filtrado[df_filtrado['Fecha_dt'] >= fecha_inicio_dt]
-    if fecha_fin_dt:
-        # Añadimos un día a la fecha fin para incluir todo el día final
-        df_filtrado = df_filtrado[df_filtrado['Fecha_dt'] < fecha_fin_dt + timedelta(days=1)]
-
-
-    # --- Preparación de datos para el gráfico ---
+    # --- Preparación de datos para el gráfico (últimos 30 días o similar) ---
+    # Para el gráfico seguimos necesitando algunos datos. 
+    # Usaremos los últimos 100 registros para mostrar algo de historia, o simplemente los de los últimos 7 días.
+    siete_dias_atras = datetime.now() - timedelta(days=7)
+    registros_grafico_db = RegistroImpresion.query.order_by(RegistroImpresion.id.desc()).limit(100).all()
+    
     chart_data = {}
-    if not df_filtrado.empty:
-        df_filtrado['Fecha_Formato_Grafico'] = df_filtrado['Fecha_dt'].dt.strftime('%d/%m/%Y')
-
-        for index, row in df_filtrado.iterrows():
-            fecha = row['Fecha_Formato_Grafico']
-            servicio = row['Servicio']
-            cantidad = row['Cantidad']
-            if fecha not in chart_data:
-                chart_data[fecha] = {"Impresión": 0, "Fotocopia": 0, "Escáner": 0, "Resmas": 0}
-            chart_data[fecha][servicio] += cantidad
+    for r in registros_grafico_db:
+        try:
+            fecha_dt = datetime.strptime(r.fecha, '%d-%m-%y')
+            fecha_fmt = fecha_dt.strftime('%d/%m/%Y')
+            servicio = r.servicio
+            cantidad = r.cantidad
+            if fecha_fmt not in chart_data:
+                chart_data[fecha_fmt] = {"Impresión": 0, "Fotocopia": 0, "Escáner": 0, "Resmas": 0}
+            chart_data[fecha_fmt][servicio] += cantidad
+        except Exception:
+            continue
 
     fechas_grafico = sorted(chart_data.keys(), key=lambda d: datetime.strptime(d, '%d/%m/%Y'))
-    datos_impresion = [chart_data[fecha]["Impresión"] for fecha in fechas_grafico] if chart_data else []
-    datos_fotocopia = [chart_data[fecha]["Fotocopia"] for fecha in fechas_grafico] if chart_data else []
-    datos_escaner = [chart_data[fecha]["Escáner"] for fecha in fechas_grafico] if chart_data else []
-    datos_resmas = [chart_data[fecha]["Resmas"] for fecha in fechas_grafico] if chart_data else []
+    datos_impresion = [chart_data[fecha]["Impresión"] for fecha in fechas_grafico]
+    datos_fotocopia = [chart_data[fecha]["Fotocopia"] for fecha in fechas_grafico]
+    datos_escaner = [chart_data[fecha]["Escáner"] for fecha in fechas_grafico]
+    datos_resmas = [chart_data[fecha]["Resmas"] for fecha in fechas_grafico]
 
-    # --- Preparación de datos para la tabla (últimos 10 registros del resultado filtrado) ---
-    # Ordenar por fecha_dt descendente para mostrar los más recientes en la tabla
-    if not df_filtrado.empty:
-        df_filtrado_para_tabla = df_filtrado.sort_values(by='Fecha_dt', ascending=False)
-        registros_tabla = df_filtrado_para_tabla.head(10).to_dict(orient='records')
-        # Ajustamos la columna 'Fecha' para que sea el string original de nuevo (Fecha_str)
-        for record in registros_tabla:
-            record['Fecha'] = record['Fecha_str']
-    else:
-        registros_tabla = []
+    # --- Estadísticas Generales (KPIs) ---
+    # Total hoy
+    hoy_str = datetime.now().strftime('%d-%m-%y')
+    total_hoy = db.session.query(func.sum(RegistroImpresion.cantidad)).filter(RegistroImpresion.fecha == hoy_str).scalar() or 0
 
-
-    # --- Cálculo de KPIs y Estadísticas (basado en df_filtrado) ---
-    total_filtrado = df_filtrado['Cantidad'].sum() if not df_filtrado.empty else 0
+    # Estadísticas para el panel (basadas en los últimos 100 registros o total general)
+    # Por simplicidad, usaremos el total general en los KPIs principales
+    total_general = db.session.query(func.sum(RegistroImpresion.cantidad)).scalar() or 0
     
-    cantidades_por_servicio = df_filtrado.groupby('Servicio')['Cantidad'].sum().to_dict() \
-                                if not df_filtrado.empty else {"Impresión": 0, "Fotocopia": 0, "Escáner": 0, "Resmas": 0}
+    cantidades_por_servicio = {
+        'Impresión': db.session.query(func.sum(RegistroImpresion.cantidad)).filter_by(servicio='Impresión').scalar() or 0,
+        'Fotocopia': db.session.query(func.sum(RegistroImpresion.cantidad)).filter_by(servicio='Fotocopia').scalar() or 0,
+        'Escáner': db.session.query(func.sum(RegistroImpresion.cantidad)).filter_by(servicio='Escáner').scalar() or 0,
+        'Resmas': db.session.query(func.sum(RegistroImpresion.cantidad)).filter_by(servicio='Resmas').scalar() or 0,
+    }
     
-    servicio_mas_usado = max(cantidades_por_servicio, key=cantidades_por_servicio.get) \
-                            if any(v > 0 for v in cantidades_por_servicio.values()) else "N/A"
-
-    # --- Cálculo del total de impresiones hoy (basado en TODOS los datos, no filtrados) ---
-    todos_los_registros_sin_filtro = RegistroImpresion.query.all()
-    total_hoy = 0
-    hoy_formato_dd_mm_yy = datetime.now().strftime('%d-%m-%y')
-    for r in todos_los_registros_sin_filtro:
-        if r.fecha == hoy_formato_dd_mm_yy:
-            total_hoy += r.cantidad
+    servicio_mas_usado = max(cantidades_por_servicio, key=cantidades_por_servicio.get) if any(v > 0 for v in cantidades_por_servicio.values()) else "N/A"
 
     usuarios = obtener_usuarios()
     return render_template(
@@ -284,15 +237,14 @@ def index():
         datos_escaner=datos_escaner,
         datos_resmas=datos_resmas,
         total_impresiones_hoy=total_hoy,
-        # Variables para mantener el estado de los filtros en la UI
-        filtro_usuario=filtro_usuario,
-        filtro_fecha_inicio=filtro_fecha_inicio_str,
-        filtro_fecha_fin=filtro_fecha_fin_str,
-        filtro_servicio=filtro_servicio,
-        # Variables para KPIs
-        total_filtrado=total_filtrado,
+        total_filtrado=total_general, # Ahora es el total general
         cantidades_por_servicio=cantidades_por_servicio,
-        servicio_mas_usado=servicio_mas_usado
+        servicio_mas_usado=servicio_mas_usado,
+        # Mantener variables vacías para evitar errores en el template si aún se usan
+        filtro_usuario='',
+        filtro_fecha_inicio='',
+        filtro_fecha_fin='',
+        filtro_servicio=''
     )
 
 @app.route('/api/usuario_total/<nombre>')
@@ -420,17 +372,7 @@ def eliminar_registro(registro_id):
     
     return redirect(url_for('index'))
 
-def editar_registro(registro_id):
-    registro_a_editar = RegistroImpresion.query.get_or_404(registro_id)
-    try:
-        db.session.update(registro_a_editar)
-        db.session.commit()
-        flash(f'Registro ID {registro_id} editado exitosamente.', 'success')
-    except Exception as e:
-        db.session.rollback()
-        flash(f'Error al editar el registro ID {registro_id}: {e}', 'error')
-    
-    return redirect(url_for('index'))
+
 
 
 # --- RUTAS DE ADMINISTRACIÓN DE USUARIOS ---
